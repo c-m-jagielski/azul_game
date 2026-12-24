@@ -141,6 +141,7 @@ class Routes(unittest.TestCase):
     def setUp(self):
         web.game = GameState()
         web.ai_level = 'normal'
+        web.move_log.clear()
         self.client = web.app.test_client()
 
     def test_page_and_moves(self):
@@ -155,7 +156,7 @@ class Routes(unittest.TestCase):
     def test_choose_ai_level(self):
         self.client.post('/new_game', data={'ai_level': 'easy'})
         self.assertEqual(web.ai_level, 'easy')
-        self.assertIn('Computer Player (Easy)', self.client.get('/').get_data(as_text=True))
+        self.assertIn('Computer (Easy)', self.client.get('/').get_data(as_text=True))
         self.client.post('/new_game')  # Keeps the current level
         self.assertEqual(web.ai_level, 'easy')
         self.assertEqual(self.client.post('/new_game', data={'ai_level': 'x'}).status_code, 400)
@@ -165,9 +166,24 @@ class Routes(unittest.TestCase):
             self.assertEqual(self.client.post('/make_move', data=data).status_code, 400)
         self.assertEqual(web.game.current_player, 0)
 
+    def test_log_records_overflow_and_round_result(self):
+        web.game = game_with([['red'] * 4], ['blue'])
+        self.client.post('/make_move', data=take('factory', 'red', 1))
+        self.client.post('/ai_move')
+        first, second, result = web.move_log
+        self.assertEqual((first['player'], first['placed'], first['floor'], first['token']),
+                         (0, 2, 2, False))
+        self.assertEqual((second['player'], second['token']), (1, True))
+        self.assertEqual((result['type'], result['round']), ('round', 1))
+        self.assertEqual(web.game.round_scores[0],
+                         {'placed': [{'row': 1, 'col': 3, 'points': 1}], 'penalty': 2})
+        self.assertIn('Start round 2', self.client.get('/').get_data(as_text=True))
+        self.client.post('/new_game')
+        self.assertEqual(web.move_log, [])
+
     def test_shared_victory_page(self):
         web.game.game_over = True
-        self.assertIn("It's a Tie!", self.client.get('/').get_data(as_text=True))
+        self.assertIn("It's a tie", self.client.get('/').get_data(as_text=True))
 
 
 if __name__ == '__main__':

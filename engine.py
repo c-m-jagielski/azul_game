@@ -19,6 +19,8 @@ WALL_PATTERN = [
     ['yellow', 'red', 'black', 'white', 'blue']
 ]
 
+FLOOR_PENALTIES = [1, 1, 2, 2, 2, 3, 3]  # Points lost for each floor line space
+
 # True:  a color may be in only one of a player's pattern lines at a time.
 # False: the same color may be in several pattern lines at once.
 ONE_PATTERN_LINE_PER_COLOR = True
@@ -111,6 +113,8 @@ class GameState:
         self.discard_pile = []
         self.first_player_token = True  # True if in center
         self.game_over = False
+        self.round_scores = []  # Per player, from the last scored round
+        self.final_bonuses = []  # Per player, filled when the game ends
         self.winner = None  # 0 or 1; None once the game is over means a shared victory
         
         self.setup_new_game()
@@ -234,8 +238,10 @@ class GameState:
     
     def end_round(self):
         """Process end of round: move tiles to wall, score, check end game"""
+        self.round_scores = []
         for player_idx, player in enumerate(self.players):
             # Move complete pattern lines to wall
+            placed = []
             for row in range(5):
                 pattern_line = player.pattern_lines[row]
                 if len(pattern_line) == PATTERN_LINE_SIZES[row]:
@@ -244,17 +250,18 @@ class GameState:
                     player.wall[row][wall_col] = True
                     
                     # Score the tile
-                    player.score += self.calculate_tile_score(player, row, wall_col)
+                    points = self.calculate_tile_score(player, row, wall_col)
+                    player.score += points
+                    placed.append({'row': row, 'col': wall_col, 'points': points})
                     
                     # Discard excess tiles
                     self.discard_pile.extend(pattern_line[1:])
                     player.pattern_lines[row] = []
             
             # Score floor line penalties
-            floor_penalties = [1, 1, 2, 2, 2, 3, 3]
-            for i, tile in enumerate(player.floor_line):
-                if i < len(floor_penalties):
-                    player.score -= floor_penalties[i]
+            penalty = sum(FLOOR_PENALTIES[:len(player.floor_line)])
+            player.score -= penalty
+            self.round_scores.append({'placed': placed, 'penalty': penalty})
             
             # Discard floor line tiles
             self.discard_pile.extend([tile for tile in player.floor_line if tile != 'first_player'])
@@ -302,21 +309,26 @@ class GameState:
     
     def final_scoring(self):
         """Apply final scoring bonuses"""
+        self.final_bonuses = []
         for player in self.players:
+            bonuses = {'rows': 0, 'columns': 0, 'colors': 0}
             # Horizontal line bonuses
             for row in player.wall:
                 if all(row):
-                    player.score += 2
+                    bonuses['rows'] += 2
             
             # Vertical line bonuses
             for col in range(5):
                 if all(player.wall[row][col] for row in range(5)):
-                    player.score += 7
+                    bonuses['columns'] += 7
             
             # Color bonuses
             for color_idx, color in enumerate(TILE_TYPES):
                 if all(player.wall[row][WALL_PATTERN[row].index(color)] for row in range(5)):
-                    player.score += 10
+                    bonuses['colors'] += 10
+            
+            player.score += sum(bonuses.values())
+            self.final_bonuses.append(bonuses)
         
         # Determine winner: highest score, then most completed rows, else shared
         results = [(p.score, sum(all(row) for row in p.wall)) for p in self.players]
