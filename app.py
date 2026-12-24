@@ -6,7 +6,7 @@ A simplified two-player Azul implementation: Human vs Computer AI
 
 from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
 
-from ai import SimpleAI
+from ai import AI_LEVELS
 from engine import WALL_PATTERN, GameState
 
 app = Flask(__name__)
@@ -14,17 +14,23 @@ app.secret_key = 'azul_game_secret'
 
 # Global game instance
 game = GameState()
+ai_level = 'normal'
 
 # Flask Routes
 @app.route('/')
 def index():
     """Main game page"""
-    return render_template('game.html', game=game, enumerate=enumerate, WALL_PATTERN=WALL_PATTERN)
+    return render_template('game.html', game=game, enumerate=enumerate, WALL_PATTERN=WALL_PATTERN,
+                           ai_level=ai_level, ai_levels=list(AI_LEVELS))
 
 @app.route('/new_game', methods=['POST'])
 def new_game():
     """Start a new game"""
-    global game
+    global game, ai_level
+    level = request.form.get('ai_level', ai_level)
+    if level not in AI_LEVELS:
+        abort(400, 'Unknown AI level')
+    ai_level = level
     game = GameState()
     return redirect(url_for('index'))
 
@@ -58,7 +64,7 @@ def ai_move():
     if game.game_over or game.current_player != 1:
         return redirect(url_for('index'))
     
-    ai_move = SimpleAI.get_move(game)
+    ai_move = AI_LEVELS[ai_level].get_move(game)
     if ai_move:
         game.make_move(ai_move)
     

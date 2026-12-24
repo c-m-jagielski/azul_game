@@ -230,6 +230,11 @@
             font-size: 16px;
         }
         
+        .ai-level-select {
+            padding: 9px;
+            font-size: 16px;
+        }
+        
         .new-game-btn {
             background-color: #2196F3;
             color: white;
@@ -386,7 +391,7 @@
         <div class="players-section">
             {% for player_idx, player in enumerate(game.players) %}
             <div class="player-board">
-                <h3>{{ "Human Player" if player_idx == 0 else "Computer Player" }}</h3>
+                <h3>{{ "Human Player" if player_idx == 0 else "Computer Player (" + ai_level.capitalize() + ")" }}</h3>
                 
                 <div class="pattern-lines">
                     <h4>Pattern Lines</h4>
@@ -433,6 +438,12 @@
         
         <div class="control-buttons">
             <form method="POST" action="/new_game" style="display: inline;">
+                <label for="ai-level">Computer:</label>
+                <select id="ai-level" name="ai_level" class="ai-level-select" autocomplete="off">
+                    {% for level in ai_levels %}
+                    <option value="{{ level }}" {{ 'selected' if level == ai_level }}>{{ level.capitalize() }}</option>
+                    {% endfor %}
+                </select>
                 <button type="submit" class="control-btn new-game-btn">New Game</button>
             </form>
             

@@ -4,7 +4,8 @@ from unittest import mock
 
 import app as web
 import engine
-from ai import SimpleAI
+from ai import AI_LEVELS, NormalAI, SimpleAI
+from arena import compare
 from engine import GameState, PlayerBoard
 
 
@@ -87,6 +88,27 @@ class Placement(unittest.TestCase):
             self.assertEqual(board.get_valid_moves('blue', 1), [0, 1, 2, 3, 4, -1])
 
 
+class ComputerPlayers(unittest.TestCase):
+    def test_same_choice_from_either_seat(self):
+        for ai in AI_LEVELS.values():
+            random.seed(1)
+            game = GameState()
+            game.players[0].place_tiles(2, 'red', 2)
+            game.players[1].place_tiles(4, 'blue', 3)
+            as_first = ai.get_move(game)
+            game.players.reverse()
+            game.current_player = 1
+            self.assertEqual(ai.get_move(game), as_first)
+
+    def test_normal_avoids_overflow(self):
+        game = game_with([['blue'] * 4], [])
+        self.assertEqual(NormalAI.get_move(game)['target_row'], 3)
+        self.assertEqual(SimpleAI.get_move(game)['target_row'], 0)
+
+    def test_normal_beats_easy(self):
+        self.assertGreater(compare(NormalAI, SimpleAI, games=200)['win_rate'], 0.55)
+
+
 class FullGames(unittest.TestCase):
     def test_games_finish_with_all_tiles_accounted_for(self):
         for seed in range(50):
@@ -118,6 +140,7 @@ class FullGames(unittest.TestCase):
 class Routes(unittest.TestCase):
     def setUp(self):
         web.game = GameState()
+        web.ai_level = 'normal'
         self.client = web.app.test_client()
 
     def test_page_and_moves(self):
@@ -128,6 +151,14 @@ class Routes(unittest.TestCase):
         self.client.post('/ai_move')
         self.assertEqual(web.game.current_player, 0)
         self.assertEqual(self.client.get('/').status_code, 200)
+
+    def test_choose_ai_level(self):
+        self.client.post('/new_game', data={'ai_level': 'easy'})
+        self.assertEqual(web.ai_level, 'easy')
+        self.assertIn('Computer Player (Easy)', self.client.get('/').get_data(as_text=True))
+        self.client.post('/new_game')  # Keeps the current level
+        self.assertEqual(web.ai_level, 'easy')
+        self.assertEqual(self.client.post('/new_game', data={'ai_level': 'x'}).status_code, 400)
 
     def test_malformed_move_is_rejected(self):
         for data in ({}, {'source_idx': '0'}, {'source_idx': 'x', 'target_row': '0'}):
